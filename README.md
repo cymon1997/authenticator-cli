@@ -1,29 +1,32 @@
 # authenticator-cli
 
-The **cli** component of [Authenticator CLI](../README.md). Stack: go.
+A command-line authenticator for Linux and macOS. It stores TOTP/HOTP accounts for many websites
+(several accounts per site) and prints the current code. Secrets are kept in an encrypted vault on
+your machine, with the key in the OS keychain (macOS Keychain, or the Secret Service on Linux), or
+behind a passphrase on headless machines.
 
-TBD — one paragraph on what this component does.
+> **Status:** in development. Not ready for real accounts yet.
 
-## Quick start
+## Planned usage
 
 ```bash
-TBD
+lauth init                      # create the vault, key in the OS keychain
+lauth add                       # issuer, account and secret (hidden prompt)
+lauth import qr.png             # QR image, otpauth:// URIs or a Google Authenticator export
+lauth ls github                 # list matching accounts (never secrets)
+lauth code github --copy        # print the code, copy it, clear the clipboard after 20 s
+lauth watch                     # live codes with a countdown
+lauth export -o backup.lauth    # passphrase-encrypted backup for a new machine
 ```
 
-## Where the rules live
+## Security model, in short
 
-| Document | Governs |
-|---|---|
-| [`../ENGINEERING.md`](../ENGINEERING.md) | Stack, layout, naming, API contract, errors, testing |
-| [`../DESIGN.md`](../DESIGN.md) | Palette, type, spacing, components, motion, tone, a11y |
-| [`AGENTS.md`](AGENTS.md) | How agents work in this repository |
+- Secrets are encrypted at rest (XChaCha20-Poly1305) and never accepted as command-line arguments.
+- The vault key lives in the OS keychain, or is derived from a passphrase (Argon2id).
+- No network access, no sync, no telemetry. There is no plaintext export.
+- Keeping TOTP secrets on the same computer as your passwords puts both factors on one device.
+  Keep your phone authenticator as a backup.
 
-Both law files bind every component of `authenticator-cli`, not just this one.
+## License
 
-## Standalone clone
-
-This repo is normally used as a worktree inside the Luna hub, where `../ENGINEERING.md` resolves.
-Cloned on its own those links dangle — read them in the hub at
-`projects/internal/authenticator-cli/`.
-
-Created 2026-12-14.
+[Apache License 2.0](LICENSE).
