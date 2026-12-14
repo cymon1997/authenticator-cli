@@ -1,0 +1,12 @@
+bin/
+dist/
+vendor/
+*.exe
+*.test
+*.out
+coverage.txt
+.env
+.env.*
+!.env.example
+.DS_Store
+.claude/settings.local.json
