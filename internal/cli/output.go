@@ -91,14 +91,7 @@ func (a *app) codeLine(acct otp.Account, code string, secs int) string {
 	}
 	parts = append(parts, paint(on, sgrStrong, groupCode(code)))
 	if secs > 0 {
-		sgr := sgrMuted
-		switch {
-		case secs <= 5:
-			sgr = sgrDanger
-		case secs <= 10:
-			sgr = sgrWarn
-		}
-		parts = append(parts, paint(on, sgr, fmt.Sprintf("%ds", secs)))
+		parts = append(parts, paint(on, countdownSGR(secs), fmt.Sprintf("%ds", secs)))
 	}
 	return strings.Join(parts, "  ")
 }

@@ -65,6 +65,13 @@ type harness struct {
 	now     time.Time
 	width   int      // terminal width ls sees; 80 when 0
 	secrets []string // values that must never reach stdout or stderr, besides the passphrases
+	tty     bool     // stdout is a terminal
+	clip    *fakeClipboard
+	slept   []time.Duration
+	// frames, when set, is how many watch frames to draw before q is pressed.
+	frames     int
+	afterCalls int
+	quit       chan struct{}
 }
 
 func newHarness(t *testing.T) *harness {
@@ -77,6 +84,7 @@ func newHarness(t *testing.T) *harness {
 		dir:     dir,
 		env:     map[string]string{"DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus"},
 		keyFile: &memKeyFile{dir: dir},
+		clip:    &fakeClipboard{tool: "xclip"},
 		disk:    keyprov.DiskEncrypted,
 		now:     time.Date(2026, 12, 20, 3, 0, 13, 0, time.UTC),
 	}
@@ -114,6 +122,28 @@ func (h *harness) deps() deps {
 		stdin:      strings.NewReader(h.stdin),
 		now:        func() time.Time { return h.now },
 		diskEnc:    func(string) (keyprov.DiskState, string) { return h.disk, "test" },
+		clip:       h.clip,
+		sleep: func(_ context.Context, d time.Duration) error {
+			h.slept = append(h.slept, d)
+			return nil
+		},
+		after: func(d time.Duration) <-chan time.Time {
+			h.afterCalls++
+			if h.frames > 0 && h.afterCalls >= h.frames {
+				close(h.quit) // q pressed while this frame is up
+				return nil
+			}
+			h.slept = append(h.slept, d)
+			h.now = h.now.Add(d)
+			c := make(chan time.Time, 1)
+			c <- h.now
+			return c
+		},
+		keys: func() (<-chan struct{}, func()) {
+			h.quit = make(chan struct{})
+			return h.quit, func() {}
+		},
+		stdoutTTY: h.tty,
 		width: func() int {
 			if h.width == 0 {
 				return 80
