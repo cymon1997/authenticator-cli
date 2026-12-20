@@ -52,6 +52,9 @@ Commands:
   rename    Change an account's issuer or account name
   tag       Add or remove an account's tags
   rm        Remove an account
+  export    Write an encrypted backup of every account
+  import-backup
+            Restore or merge accounts from an encrypted backup
   doctor    Check the vault, its key, file modes, backups and disk encryption
   version   Print the version
   help      Show this help
@@ -138,6 +141,10 @@ func run(ctx context.Context, info BuildInfo, args []string, stdout, stderr io.W
 		return a.cmdTag(ctx, cargs)
 	case "rm":
 		return a.cmdRm(ctx, cargs)
+	case "export":
+		return a.cmdExport(ctx, cargs)
+	case "import-backup":
+		return a.cmdImportBackup(ctx, cargs)
 	case "version":
 		if len(cargs) > 0 {
 			a.errorf("version takes no arguments.")
