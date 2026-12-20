@@ -8,6 +8,7 @@
 #   make install   build and copy to ~/.local/bin/authcli
 #   make dist      the four release binaries in dist/ (darwin, linux × arm64, amd64; CGO_ENABLED=0)
 #   make release   dist + authcli_<version>_<os>_<arch>.tar.gz archives + SHA256SUMS
+#                  (scripts/release.sh <version> builds this and publishes it as a GitHub release)
 
 BINARY     := authcli
 PKG        := ./cmd/authcli
@@ -83,7 +84,9 @@ release: dist
 	  os=$${p%/*}; arch=$${p#*/}; d=$(BINARY)_$(VERSION)_$${os}_$${arch}; \
 	  mkdir -p $$d; cp $(BINARY)_$${os}_$${arch} $$d/$(BINARY); cp ../LICENSE ../README.md $$d/; \
 	  tar -czf $$d.tar.gz $$d; rm -rf $$d; \
-	done; sha256sum *.tar.gz > SHA256SUMS; cat SHA256SUMS
+	done; \
+	if command -v sha256sum >/dev/null; then sha256sum *.tar.gz; else shasum -a 256 *.tar.gz; fi > SHA256SUMS; \
+	cat SHA256SUMS
 
 clean:
 	rm -rf bin dist

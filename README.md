@@ -20,6 +20,70 @@ authcli watch                     # live codes with a countdown
 authcli export -o backup.authcli    # passphrase-encrypted backup for a new machine
 ```
 
+## Install
+
+Three ways, all for macOS and Linux on arm64 or amd64. Nothing else to set up: no service, no
+account, no network.
+
+**From source with `make`** (Go 1.26; an older `go` downloads the pinned toolchain on its own):
+
+```bash
+git clone https://github.com/cymon1997/authenticator-cli.git
+cd authenticator-cli
+make install                      # builds and copies authcli to ~/.local/bin
+```
+
+Make sure `~/.local/bin` is on your `PATH`. `make install INSTALL_DIR=/somewhere/else` picks
+another directory.
+
+**With `go install`:**
+
+```bash
+go install github.com/cymon1997/authenticator-cli/cmd/authcli@latest   # into $(go env GOPATH)/bin
+```
+
+**From a release.** Download the archive for your machine and `SHA256SUMS` from the
+[releases page](https://github.com/cymon1997/authenticator-cli/releases), then:
+
+```bash
+sha256sum -c SHA256SUMS --ignore-missing             # macOS: shasum -a 256 -c SHA256SUMS --ignore-missing
+tar -xzf authcli_<version>_<os>_<arch>.tar.gz
+install -m 0755 authcli_<version>_<os>_<arch>/authcli ~/.local/bin/authcli
+```
+
+On macOS the release binary isn't signed, so Gatekeeper blocks it the first time. Clear the
+quarantine flag once (only for a file whose checksum matched):
+
+```bash
+xattr -d com.apple.quarantine ~/.local/bin/authcli
+```
+
+**First run:**
+
+```bash
+authcli init      # creates the vault; the key goes in the OS keychain, or behind a passphrase
+authcli doctor    # checks the vault, its key, file modes and disk encryption
+```
+
+Then run `authcli export -o backup.authcli` once you have added accounts, and keep your phone
+authenticator too.
+
+### Shell completion
+
+```bash
+# bash: add to ~/.bashrc
+source <(authcli completion bash)
+
+# zsh: add to ~/.zshrc, after compinit
+source <(authcli completion zsh)
+
+# fish
+authcli completion fish > ~/.config/fish/completions/authcli.fish
+```
+
+Completion covers commands, flags and flag values. It never opens the vault, so it doesn't
+complete account names.
+
 ## Security model, in short
 
 - Secrets are encrypted at rest (XChaCha20-Poly1305) and never accepted as command-line arguments.
@@ -38,6 +102,11 @@ make check      # gofmt, vet, go mod tidy, race tests, govulncheck, staticcheck
 make install    # ~/.local/bin/authcli
 make dist       # static binaries for darwin and linux, arm64 and amd64, in dist/
 ```
+
+Releasing (maintainers): `scripts/release.sh --dry-run v0.1.0` builds the four binaries, the
+`authcli_<version>_<os>_<arch>.tar.gz` archives and `SHA256SUMS` in `dist/` and checks them.
+Without `--dry-run`, on a clean `master`, it also runs `make check`, tags the version and publishes
+a GitHub release with `gh`.
 
 Try a development build against a throwaway directory, never your real vault:
 `AUTHCLI_DIR=$(mktemp -d) ./bin/authcli version`.

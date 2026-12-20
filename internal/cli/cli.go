@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cymon1997/authenticator-cli/internal/clip"
 	"github.com/cymon1997/authenticator-cli/internal/keyprov"
 	"github.com/cymon1997/authenticator-cli/internal/vault"
 )
@@ -49,6 +50,8 @@ Commands:
   init      Create the vault and choose where its key is kept
   add       Add an account: asks for the secret, or reads an otpauth:// URI
   ls        List accounts: issuer, account, type and tags (never a secret)
+  code      Print an account's current code; --copy also copies it for 20 seconds
+  watch     Show matching codes live, with a countdown
   rename    Change an account's issuer or account name
   tag       Add or remove an account's tags
   rm        Remove an account
@@ -57,6 +60,8 @@ Commands:
   import-backup
             Restore or merge accounts from an encrypted backup
   doctor    Check the vault, its key, file modes, backups and disk encryption
+  completion
+            Print the completion script for bash, zsh or fish
   version   Print the version
   help      Show this help
 
@@ -77,6 +82,10 @@ type deps struct {
 	stdin      io.Reader
 	now        func() time.Time
 	diskEnc    func(dir string) (keyprov.DiskState, string)
+	clip       clipboard
+	sleep      func(ctx context.Context, d time.Duration) error
+	after      func(d time.Duration) <-chan time.Time
+	keys       func() (quit <-chan struct{}, restore func())
 	stdoutTTY  bool
 	stderrTTY  bool
 }
@@ -93,6 +102,10 @@ func realDeps(stdout, stderr io.Writer) deps {
 		stdin:      os.Stdin,
 		now:        time.Now,
 		diskEnc:    keyprov.DiskEncryption,
+		clip:       sysClipboard{},
+		sleep:      sleepCtx,
+		after:      time.After,
+		keys:       watchKeys,
 		stdoutTTY:  isTerminal(stdout),
 		stderrTTY:  isTerminal(stderr),
 	}
@@ -142,12 +155,20 @@ func run(ctx context.Context, info BuildInfo, args []string, stdout, stderr io.W
 		return a.cmdTag(ctx, cargs)
 	case "rm":
 		return a.cmdRm(ctx, cargs)
+	case "code":
+		return a.cmdCode(ctx, cargs)
+	case "watch":
+		return a.cmdWatch(ctx, cargs)
+	case clip.ClearCommand:
+		return a.cmdClipClear(ctx, cargs)
 	case "import":
 		return a.cmdImport(ctx, cargs)
 	case "export":
 		return a.cmdExport(ctx, cargs)
 	case "import-backup":
 		return a.cmdImportBackup(ctx, cargs)
+	case "completion":
+		return a.cmdCompletion(cargs)
 	case "version":
 		if len(cargs) > 0 {
 			a.errorf("version takes no arguments.")
