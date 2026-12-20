@@ -10,13 +10,13 @@ behind a passphrase on headless machines.
 ## Planned usage
 
 ```bash
-lauth init                      # create the vault, key in the OS keychain
-lauth add                       # issuer, account and secret (hidden prompt)
-lauth import qr.png             # QR image, otpauth:// URIs or a Google Authenticator export
-lauth ls github                 # list matching accounts (never secrets)
-lauth code github --copy        # print the code, copy it, clear the clipboard after 20 s
-lauth watch                     # live codes with a countdown
-lauth export -o backup.lauth    # passphrase-encrypted backup for a new machine
+authcli init                      # create the vault, key in the OS keychain
+authcli add                       # issuer, account and secret (hidden prompt)
+authcli import qr.png             # QR image, otpauth:// URIs or a Google Authenticator export
+authcli ls github                 # list matching accounts (never secrets)
+authcli code github --copy        # print the code, copy it, clear the clipboard after 20 s
+authcli watch                     # live codes with a countdown
+authcli export -o backup.authcli    # passphrase-encrypted backup for a new machine
 ```
 
 ## Security model, in short
