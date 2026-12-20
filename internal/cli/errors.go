@@ -19,15 +19,26 @@ var errUnknownBackend = errors.New("unknown backend")
 // backend when known ("" otherwise), because a wrong key and a missing key read differently for
 // the keychain and the passphrase. No message ever contains a secret or a raw Go error.
 func describe(err error, dir, backend string) (code int, msg string) {
+	var usage *usageError
+	var field *otp.FieldError
+	var dup *duplicateError
 	file := "vault"
 	if errors.Is(err, vault.ErrInKeyFile) {
 		file = "key file"
 	}
 	var me *matchError
-	var fe *otp.FieldError
 	switch {
 	case errors.Is(err, errInterrupted), errors.Is(err, context.Canceled):
 		return ExitInterrupted, ""
+	case errors.As(err, &usage):
+		return ExitError, usage.msg + "."
+	case errors.As(err, &dup):
+		return ExitError, fmt.Sprintf("%s already exists. Use --force to replace it.", safeText(dup.id))
+	case errors.As(err, &field):
+		// A FieldError names the field and a fixed reason, never the value (otp package).
+		return ExitError, field.Error() + "."
+	case errors.Is(err, errNoSecretTerminal):
+		return ExitError, "there's no terminal to ask for the secret. Read it from a file or stdin with --uri-file."
 	case errors.As(err, &me) && errors.Is(err, ErrAmbiguous):
 		lines := make([]string, len(me.matches))
 		for i, id := range me.matches {
@@ -38,15 +49,10 @@ func describe(err error, dir, backend string) (code int, msg string) {
 		return ExitError, fmt.Sprintf("no account matches %q.", safeText(me.query))
 	case errors.Is(err, errNameTaken):
 		return ExitError, fmt.Sprintf("%s already exists. Choose another issuer or account.", safeText(accountID(err)))
-	case errors.Is(err, otp.ErrDuplicate):
-		return ExitError, fmt.Sprintf("%s already exists. Use --force to replace it.", safeText(accountID(err)))
 	case errors.Is(err, errNeedsConfirm):
 		return ExitError, "there is no terminal to confirm on. Use --yes to remove without asking."
 	case errors.Is(err, errNotConfirmed):
 		return ExitError, fmt.Sprintf("kept %s. Nothing was removed.", safeText(accountID(err)))
-	case errors.As(err, &fe):
-		// A FieldError names the field and a fixed reason, never the value (otp/errors.go).
-		return ExitError, fe.Error() + "."
 	case errors.Is(err, vault.ErrNotInitialised):
 		return ExitError, fmt.Sprintf("no vault in %s. Run \"authcli init\" first.", dir)
 	case errors.Is(err, vault.ErrExists):

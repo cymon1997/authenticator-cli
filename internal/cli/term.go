@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 
 	"golang.org/x/term"
 
@@ -80,6 +81,52 @@ func promptHidden(ctx context.Context, label string) ([]byte, error) {
 	return nil, errInterrupted
 }
 
+// promptLine asks on the controlling terminal with echo on, for answers that aren't secret
+// (issuer, account). It reads one line; Ctrl-C returns errInterrupted.
+func promptLine(ctx context.Context, label string) (string, error) {
+	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	if err != nil {
+		return "", errNoTerminal
+	}
+	if !term.IsTerminal(int(tty.Fd())) {
+		tty.Close()
+		return "", errNoTerminal
+	}
+	fmt.Fprint(tty, label)
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt)
+	defer signal.Stop(sig)
+
+	type result struct {
+		s   string
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		// The reader owns tty, so closing it never races the read.
+		defer tty.Close()
+		line, err := bufio.NewReader(io.LimitReader(tty, maxLineInput)).ReadString('\n')
+		if errors.Is(err, io.EOF) && line != "" {
+			err = nil
+		}
+		done <- result{strings.TrimRight(line, "\r\n"), err}
+	}()
+	select {
+	case r := <-done:
+		if r.err != nil {
+			return "", errInterrupted // EOF (Ctrl-D) or a dead terminal: stop, as for Ctrl-C
+		}
+		return r.s, nil
+	case <-sig:
+	case <-ctx.Done():
+	}
+	return "", errInterrupted
+}
+
+// maxLineInput bounds a visible answer; labels are at most 128 characters anyway.
+const maxLineInput = 4096
+
 // askPassphrase is the keyprov.Asker for the vault passphrase: AUTHCLI_PASSPHRASE_FILE if set,
 // else the hidden prompt (twice when confirm is set), else keyprov.ErrLocked.
 func (a *app) askPassphrase(ctx context.Context, confirm bool) ([]byte, error) {
@@ -110,48 +157,6 @@ func (a *app) askPassphrase(ctx context.Context, confirm bool) ([]byte, error) {
 		return nil, keyprov.ErrPassphraseMismatch
 	}
 	return first, nil
-}
-
-// promptLine asks a visible question on the controlling terminal and returns the line typed
-// (the rm confirmation). No terminal is errNoTerminal; Ctrl-C is errInterrupted.
-func promptLine(ctx context.Context, label string) (string, error) {
-	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
-	if err != nil {
-		return "", errNoTerminal
-	}
-	defer tty.Close()
-	if !term.IsTerminal(int(tty.Fd())) {
-		return "", errNoTerminal
-	}
-	fmt.Fprint(tty, label)
-
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, os.Interrupt)
-	defer signal.Stop(sig)
-
-	type result struct {
-		s   string
-		err error
-	}
-	done := make(chan result, 1)
-	go func() {
-		s, err := bufio.NewReader(tty).ReadString('\n')
-		if errors.Is(err, io.EOF) {
-			err = nil // Ctrl-D: an empty answer, the safe default
-		}
-		done <- result{s, err}
-	}()
-	select {
-	case r := <-done:
-		if r.err != nil {
-			return "", fmt.Errorf("read answer: %w", r.err)
-		}
-		return r.s, nil
-	case <-sig:
-	case <-ctx.Done():
-	}
-	fmt.Fprintln(tty)
-	return "", errInterrupted
 }
 
 // termWidth is w's terminal width, or 80 when w isn't a terminal (DESIGN.md §4).

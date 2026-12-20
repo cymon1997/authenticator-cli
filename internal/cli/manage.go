@@ -159,7 +159,7 @@ func (a *app) cmdTag(ctx context.Context, args []string) int {
 		}
 	}
 	if slices.Equal(tags, acc.Tags) {
-		a.infof("%s: tags unchanged (%s).", safeText(acc.ID()), tagList(tags))
+		a.infof("%s: tags unchanged (%s).", safeText(acc.ID()), showTags(tags))
 		return ExitOK
 	}
 	acc.Tags = tags
@@ -169,11 +169,11 @@ func (a *app) cmdTag(ctx context.Context, args []string) int {
 	if err := v.Save(); err != nil {
 		return a.fail(err, v.Dir(), "")
 	}
-	a.infof("%s: tags %s.", safeText(acc.ID()), tagList(tags))
+	a.infof("%s: tags %s.", safeText(acc.ID()), showTags(tags))
 	return ExitOK
 }
 
-func tagList(tags []string) string {
+func showTags(tags []string) string {
 	if len(tags) == 0 {
 		return "none"
 	}
@@ -207,7 +207,7 @@ func (a *app) cmdRm(ctx context.Context, args []string) int {
 		return a.fail(err, "", "")
 	}
 	if !*yes {
-		answer, err := a.d.confirm(ctx, fmt.Sprintf("Remove %s? [y/N] ", safeText(acc.ID())))
+		answer, err := a.d.promptLine(ctx, fmt.Sprintf("Remove %s? [y/N] ", safeText(acc.ID())))
 		switch {
 		case errors.Is(err, errNoTerminal):
 			return a.fail(errNeedsConfirm, "", "")

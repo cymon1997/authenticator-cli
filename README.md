@@ -12,6 +12,7 @@ behind a passphrase on headless machines.
 ```bash
 authcli init                      # create the vault, key in the OS keychain
 authcli add                       # issuer, account and secret (hidden prompt)
+authcli add --uri-file uri.txt    # one otpauth:// URI from a file, or --uri-file - for stdin
 authcli import qr.png             # QR image, otpauth:// URIs or a Google Authenticator export
 authcli ls github                 # list matching accounts (never secrets)
 authcli code github --copy        # print the code, copy it, clear the clipboard after 20 s

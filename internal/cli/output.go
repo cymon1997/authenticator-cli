@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/cymon1997/authenticator-cli/internal/otp"
 )
 
 // Colour roles (DESIGN.md §2): the 16 ANSI colours only, five roles.
@@ -62,4 +64,41 @@ func safeText(s string) string {
 		}
 		return r
 	}, s)
+}
+
+// groupCode splits a code for reading on a TTY (DESIGN.md §3): 123 456, 1234 567, 1234 5678.
+func groupCode(code string) string {
+	switch len(code) {
+	case 6:
+		return code[:3] + " " + code[3:]
+	case 7, 8:
+		return code[:4] + " " + code[4:]
+	}
+	return code
+}
+
+// codeLine is the Code line component (DESIGN.md §5): issuer plain, account muted, the code
+// strong and grouped, then the seconds left coloured by how few remain. secs is 0 for HOTP, which
+// has no countdown. Colour follows stdout.
+func (a *app) codeLine(acct otp.Account, code string, secs int) string {
+	on := a.colourOn(a.d.stdoutTTY)
+	var parts []string
+	if acct.Issuer != "" {
+		parts = append(parts, safeText(acct.Issuer))
+	}
+	if acct.Name != "" {
+		parts = append(parts, paint(on, sgrMuted, safeText(acct.Name)))
+	}
+	parts = append(parts, paint(on, sgrStrong, groupCode(code)))
+	if secs > 0 {
+		sgr := sgrMuted
+		switch {
+		case secs <= 5:
+			sgr = sgrDanger
+		case secs <= 10:
+			sgr = sgrWarn
+		}
+		parts = append(parts, paint(on, sgr, fmt.Sprintf("%ds", secs)))
+	}
+	return strings.Join(parts, "  ")
 }
