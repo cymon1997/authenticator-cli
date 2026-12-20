@@ -52,6 +52,7 @@ Commands:
   rename    Change an account's issuer or account name
   tag       Add or remove an account's tags
   rm        Remove an account
+  import    Add accounts from QR images, otpauth:// files or a Google Authenticator export
   export    Write an encrypted backup of every account
   import-backup
             Restore or merge accounts from an encrypted backup
@@ -141,6 +142,8 @@ func run(ctx context.Context, info BuildInfo, args []string, stdout, stderr io.W
 		return a.cmdTag(ctx, cargs)
 	case "rm":
 		return a.cmdRm(ctx, cargs)
+	case "import":
+		return a.cmdImport(ctx, cargs)
 	case "export":
 		return a.cmdExport(ctx, cargs)
 	case "import-backup":
