@@ -158,3 +158,13 @@ func (a *app) askPassphrase(ctx context.Context, confirm bool) ([]byte, error) {
 	}
 	return first, nil
 }
+
+// termWidth is w's terminal width, or 80 when w isn't a terminal (DESIGN.md §4).
+func termWidth(w io.Writer) int {
+	if f, ok := w.(*os.File); ok {
+		if cols, _, err := term.GetSize(int(f.Fd())); err == nil && cols > 0 {
+			return cols
+		}
+	}
+	return 80
+}

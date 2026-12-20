@@ -143,3 +143,53 @@ func noKeychainReason(reason error) string {
 		return "no keychain is supported on this OS"
 	}
 }
+
+// parseArgs is parseFlags for commands that take positional arguments: flags may come before or
+// after them (`authcli rm github --yes`). After "--" everything is positional.
+func (a *app) parseArgs(fs *flag.FlagSet, args []string, help string) (pos []string, code int, done bool) {
+	for {
+		if code, done := a.parseFlags(fs, args, help); done {
+			return nil, code, true
+		}
+		rest := fs.Args()
+		if consumed := len(args) - len(rest); consumed > 0 && args[consumed-1] == "--" {
+			return append(pos, rest...), 0, false
+		}
+		if len(rest) == 0 {
+			return pos, 0, false
+		}
+		pos = append(pos, rest[0])
+		args = rest[1:]
+	}
+}
+
+// openVault opens the vault in the data directory with the key provider its config.json names.
+// On error it has already printed the message; code is the exit code to return.
+func (a *app) openVault(ctx context.Context) (v *vault.Vault, code int, err error) {
+	dir, err := a.dataDir()
+	if err != nil {
+		return nil, a.fail(err, "", ""), err
+	}
+	cfg, err := vault.ReadConfig(dir)
+	if err != nil {
+		return nil, a.fail(err, dir, ""), err
+	}
+	p, err := a.providerFor(cfg.Backend, dir)
+	if err != nil {
+		return nil, a.fail(err, dir, cfg.Backend), err
+	}
+	v, err = vault.Open(ctx, dir, p)
+	if err != nil {
+		return nil, a.fail(err, dir, cfg.Backend), err
+	}
+	if v.Tightened() {
+		a.warnf("the vault was readable by others. It is now 0600.")
+	}
+	return v, ExitOK, nil
+}
+
+// stringList is a repeatable string flag.
+type stringList []string
+
+func (s *stringList) String() string     { return strings.Join(*s, ",") }
+func (s *stringList) Set(v string) error { *s = append(*s, v); return nil }

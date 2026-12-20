@@ -63,6 +63,7 @@ type harness struct {
 	disk    keyprov.DiskState
 	stdin   string
 	now     time.Time
+	width   int      // terminal width ls sees; 80 when 0
 	secrets []string // values that must never reach stdout or stderr, besides the passphrases
 }
 
@@ -113,6 +114,12 @@ func (h *harness) deps() deps {
 		stdin:      strings.NewReader(h.stdin),
 		now:        func() time.Time { return h.now },
 		diskEnc:    func(string) (keyprov.DiskState, string) { return h.disk, "test" },
+		width: func() int {
+			if h.width == 0 {
+				return 80
+			}
+			return h.width
+		},
 	}
 }
 

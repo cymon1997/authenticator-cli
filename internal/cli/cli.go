@@ -48,6 +48,10 @@ Usage:
 Commands:
   init      Create the vault and choose where its key is kept
   add       Add an account: asks for the secret, or reads an otpauth:// URI
+  ls        List accounts: issuer, account, type and tags (never a secret)
+  rename    Change an account's issuer or account name
+  tag       Add or remove an account's tags
+  rm        Remove an account
   doctor    Check the vault, its key, file modes, backups and disk encryption
   version   Print the version
   help      Show this help
@@ -65,6 +69,7 @@ type deps struct {
 	keyFile    func(dir string) keyprov.KeyFile
 	prompt     func(ctx context.Context, label string) ([]byte, error) // hidden
 	promptLine func(ctx context.Context, label string) (string, error) // visible
+	width      func() int
 	stdin      io.Reader
 	now        func() time.Time
 	diskEnc    func(dir string) (keyprov.DiskState, string)
@@ -80,6 +85,7 @@ func realDeps(stdout, stderr io.Writer) deps {
 		keyFile:    func(dir string) keyprov.KeyFile { return vault.NewKeyFileStore(dir) },
 		prompt:     promptHidden,
 		promptLine: promptLine,
+		width:      func() int { return termWidth(stdout) },
 		stdin:      os.Stdin,
 		now:        time.Now,
 		diskEnc:    keyprov.DiskEncryption,
@@ -124,6 +130,14 @@ func run(ctx context.Context, info BuildInfo, args []string, stdout, stderr io.W
 		return a.cmdAdd(ctx, cargs)
 	case "doctor":
 		return a.cmdDoctor(ctx, cargs)
+	case "ls":
+		return a.cmdLS(ctx, cargs)
+	case "rename":
+		return a.cmdRename(ctx, cargs)
+	case "tag":
+		return a.cmdTag(ctx, cargs)
+	case "rm":
+		return a.cmdRm(ctx, cargs)
 	case "version":
 		if len(cargs) > 0 {
 			a.errorf("version takes no arguments.")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/cymon1997/authenticator-cli/internal/keyprov"
 	"github.com/cymon1997/authenticator-cli/internal/otp"
@@ -25,6 +26,7 @@ func describe(err error, dir, backend string) (code int, msg string) {
 	if errors.Is(err, vault.ErrInKeyFile) {
 		file = "key file"
 	}
+	var me *matchError
 	switch {
 	case errors.Is(err, errInterrupted), errors.Is(err, context.Canceled):
 		return ExitInterrupted, ""
@@ -37,6 +39,20 @@ func describe(err error, dir, backend string) (code int, msg string) {
 		return ExitError, field.Error() + "."
 	case errors.Is(err, errNoSecretTerminal):
 		return ExitError, "there's no terminal to ask for the secret. Read it from a file or stdin with --uri-file."
+	case errors.As(err, &me) && errors.Is(err, ErrAmbiguous):
+		lines := make([]string, len(me.matches))
+		for i, id := range me.matches {
+			lines[i] = safeText(id)
+		}
+		return ExitAmbiguous, fmt.Sprintf("%q matches %d accounts. Use one of:\n%s", safeText(me.query), len(me.matches), strings.Join(lines, "\n"))
+	case errors.As(err, &me) && errors.Is(err, ErrNoMatch):
+		return ExitError, fmt.Sprintf("no account matches %q.", safeText(me.query))
+	case errors.Is(err, errNameTaken):
+		return ExitError, fmt.Sprintf("%s already exists. Choose another issuer or account.", safeText(accountID(err)))
+	case errors.Is(err, errNeedsConfirm):
+		return ExitError, "there is no terminal to confirm on. Use --yes to remove without asking."
+	case errors.Is(err, errNotConfirmed):
+		return ExitError, fmt.Sprintf("kept %s. Nothing was removed.", safeText(accountID(err)))
 	case errors.Is(err, vault.ErrNotInitialised):
 		return ExitError, fmt.Sprintf("no vault in %s. Run \"authcli init\" first.", dir)
 	case errors.Is(err, vault.ErrExists):
@@ -87,4 +103,13 @@ func (a *app) fail(err error, dir, backend string) int {
 	}
 	a.debugf("%v", err)
 	return code
+}
+
+// accountID is the issuer:account an accountError names, or "the account" if none does.
+func accountID(err error) string {
+	var ae *accountError
+	if errors.As(err, &ae) {
+		return ae.id
+	}
+	return "the account"
 }
