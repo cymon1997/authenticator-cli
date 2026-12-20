@@ -1,7 +1,8 @@
 // Command authcli is a command-line TOTP/HOTP authenticator for Linux and macOS.
 //
-// main only wires the build information, recovers panics and sets the exit code. Everything
-// else, including all output, lives in internal/cli (ENGINEERING.md §1).
+// main only hardens the process (ADR 0001 D9), wires the build information, recovers panics and
+// sets the exit code. Everything else, including all output, lives in internal/cli
+// (ENGINEERING.md §1).
 package main
 
 import (
@@ -18,6 +19,7 @@ var (
 )
 
 func main() {
+	harden()
 	os.Exit(run())
 }
 
