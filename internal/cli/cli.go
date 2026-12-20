@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"strings"
+	"time"
 
 	"github.com/cymon1997/authenticator-cli/internal/keyprov"
 	"github.com/cymon1997/authenticator-cli/internal/vault"
@@ -46,6 +47,7 @@ Usage:
 
 Commands:
   init      Create the vault and choose where its key is kept
+  add       Add an account: asks for the secret, or reads an otpauth:// URI
   doctor    Check the vault, its key, file modes, backups and disk encryption
   version   Print the version
   help      Show this help
@@ -57,26 +59,32 @@ Global flags:
 
 // deps are the outside world a command touches. Run uses the real one; tests swap parts.
 type deps struct {
-	goos      string
-	getenv    func(string) string
-	keychain  func() keyprov.Provider
-	keyFile   func(dir string) keyprov.KeyFile
-	prompt    func(ctx context.Context, label string) ([]byte, error)
-	diskEnc   func(dir string) (keyprov.DiskState, string)
-	stdoutTTY bool
-	stderrTTY bool
+	goos       string
+	getenv     func(string) string
+	keychain   func() keyprov.Provider
+	keyFile    func(dir string) keyprov.KeyFile
+	prompt     func(ctx context.Context, label string) ([]byte, error) // hidden
+	promptLine func(ctx context.Context, label string) (string, error) // visible
+	stdin      io.Reader
+	now        func() time.Time
+	diskEnc    func(dir string) (keyprov.DiskState, string)
+	stdoutTTY  bool
+	stderrTTY  bool
 }
 
 func realDeps(stdout, stderr io.Writer) deps {
 	return deps{
-		goos:      runtime.GOOS,
-		getenv:    os.Getenv,
-		keychain:  func() keyprov.Provider { return keyprov.NewKeychain() },
-		keyFile:   func(dir string) keyprov.KeyFile { return vault.NewKeyFileStore(dir) },
-		prompt:    promptHidden,
-		diskEnc:   keyprov.DiskEncryption,
-		stdoutTTY: isTerminal(stdout),
-		stderrTTY: isTerminal(stderr),
+		goos:       runtime.GOOS,
+		getenv:     os.Getenv,
+		keychain:   func() keyprov.Provider { return keyprov.NewKeychain() },
+		keyFile:    func(dir string) keyprov.KeyFile { return vault.NewKeyFileStore(dir) },
+		prompt:     promptHidden,
+		promptLine: promptLine,
+		stdin:      os.Stdin,
+		now:        time.Now,
+		diskEnc:    keyprov.DiskEncryption,
+		stdoutTTY:  isTerminal(stdout),
+		stderrTTY:  isTerminal(stderr),
 	}
 }
 
@@ -112,6 +120,8 @@ func run(ctx context.Context, info BuildInfo, args []string, stdout, stderr io.W
 	switch cmd {
 	case "init":
 		return a.cmdInit(ctx, cargs)
+	case "add":
+		return a.cmdAdd(ctx, cargs)
 	case "doctor":
 		return a.cmdDoctor(ctx, cargs)
 	case "version":
