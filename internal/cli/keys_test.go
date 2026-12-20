@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zalando/go-keyring"
 
@@ -60,6 +61,9 @@ type harness struct {
 	noTTY   bool
 	keyFile *memKeyFile
 	disk    keyprov.DiskState
+	stdin   string
+	now     time.Time
+	secrets []string // values that must never reach stdout or stderr, besides the passphrases
 }
 
 func newHarness(t *testing.T) *harness {
@@ -73,31 +77,42 @@ func newHarness(t *testing.T) *harness {
 		env:     map[string]string{"DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus"},
 		keyFile: &memKeyFile{dir: dir},
 		disk:    keyprov.DiskEncrypted,
+		now:     time.Date(2026, 12, 20, 3, 0, 13, 0, time.UTC),
 	}
 }
 
 func (h *harness) deps() deps {
+	answer := func(label string) (string, error) {
+		h.prompts = append(h.prompts, label)
+		if h.noTTY {
+			return "", errNoTerminal
+		}
+		if len(h.answers) == 0 {
+			h.t.Fatalf("unexpected prompt %q", label)
+		}
+		a := h.answers[0]
+		h.answers = h.answers[1:]
+		if a == "^C" {
+			return "", errInterrupted
+		}
+		return a, nil
+	}
 	return deps{
 		goos:     "linux",
 		getenv:   func(k string) string { return h.env[k] },
 		keychain: func() keyprov.Provider { return keyprov.NewKeychain() },
 		keyFile:  func(string) keyprov.KeyFile { return h.keyFile },
 		prompt: func(_ context.Context, label string) ([]byte, error) {
-			h.prompts = append(h.prompts, label)
-			if h.noTTY {
-				return nil, errNoTerminal
-			}
-			if len(h.answers) == 0 {
-				h.t.Fatalf("unexpected prompt %q", label)
-			}
-			a := h.answers[0]
-			h.answers = h.answers[1:]
-			if a == "^C" {
-				return nil, errInterrupted
+			a, err := answer(label)
+			if err != nil {
+				return nil, err
 			}
 			return []byte(a), nil
 		},
-		diskEnc: func(string) (keyprov.DiskState, string) { return h.disk, "test" },
+		promptLine: func(_ context.Context, label string) (string, error) { return answer(label) },
+		stdin:      strings.NewReader(h.stdin),
+		now:        func() time.Time { return h.now },
+		diskEnc:    func(string) (keyprov.DiskState, string) { return h.disk, "test" },
 	}
 }
 
@@ -108,9 +123,9 @@ func (h *harness) run(args ...string) (int, string, string) {
 	h.prompts = nil
 	var stdout, stderr bytes.Buffer
 	code := run(context.Background(), testInfo, append([]string{"--dir", h.dir}, args...), &stdout, &stderr, h.deps())
-	for _, secret := range []string{testPass, wrongPass} {
+	for _, secret := range append([]string{testPass, wrongPass}, h.secrets...) {
 		if strings.Contains(stdout.String()+stderr.String(), secret) {
-			h.t.Fatalf("a passphrase was printed by %v", args)
+			h.t.Fatalf("a secret was printed by %v", args)
 		}
 	}
 	return code, stdout.String(), stderr.String()

@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/cymon1997/authenticator-cli/internal/keyprov"
+	"github.com/cymon1997/authenticator-cli/internal/otp"
 	"github.com/cymon1997/authenticator-cli/internal/vault"
 )
 
@@ -17,6 +18,9 @@ var errUnknownBackend = errors.New("unknown backend")
 // backend when known ("" otherwise), because a wrong key and a missing key read differently for
 // the keychain and the passphrase. No message ever contains a secret or a raw Go error.
 func describe(err error, dir, backend string) (code int, msg string) {
+	var usage *usageError
+	var field *otp.FieldError
+	var dup *duplicateError
 	file := "vault"
 	if errors.Is(err, vault.ErrInKeyFile) {
 		file = "key file"
@@ -24,6 +28,15 @@ func describe(err error, dir, backend string) (code int, msg string) {
 	switch {
 	case errors.Is(err, errInterrupted), errors.Is(err, context.Canceled):
 		return ExitInterrupted, ""
+	case errors.As(err, &usage):
+		return ExitError, usage.msg + "."
+	case errors.As(err, &dup):
+		return ExitError, fmt.Sprintf("%s already exists. Use --force to replace it.", safeText(dup.id))
+	case errors.As(err, &field):
+		// A FieldError names the field and a fixed reason, never the value (otp package).
+		return ExitError, field.Error() + "."
+	case errors.Is(err, errNoSecretTerminal):
+		return ExitError, "there's no terminal to ask for the secret. Read it from a file or stdin with --uri-file."
 	case errors.Is(err, vault.ErrNotInitialised):
 		return ExitError, fmt.Sprintf("no vault in %s. Run \"authcli init\" first.", dir)
 	case errors.Is(err, vault.ErrExists):

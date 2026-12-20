@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bufio"
 	"context"
 	"crypto/subtle"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 
 	"golang.org/x/term"
 
@@ -78,6 +80,52 @@ func promptHidden(ctx context.Context, label string) ([]byte, error) {
 	fmt.Fprintln(tty)
 	return nil, errInterrupted
 }
+
+// promptLine asks on the controlling terminal with echo on, for answers that aren't secret
+// (issuer, account). It reads one line; Ctrl-C returns errInterrupted.
+func promptLine(ctx context.Context, label string) (string, error) {
+	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	if err != nil {
+		return "", errNoTerminal
+	}
+	if !term.IsTerminal(int(tty.Fd())) {
+		tty.Close()
+		return "", errNoTerminal
+	}
+	fmt.Fprint(tty, label)
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt)
+	defer signal.Stop(sig)
+
+	type result struct {
+		s   string
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		// The reader owns tty, so closing it never races the read.
+		defer tty.Close()
+		line, err := bufio.NewReader(io.LimitReader(tty, maxLineInput)).ReadString('\n')
+		if errors.Is(err, io.EOF) && line != "" {
+			err = nil
+		}
+		done <- result{strings.TrimRight(line, "\r\n"), err}
+	}()
+	select {
+	case r := <-done:
+		if r.err != nil {
+			return "", errInterrupted // EOF (Ctrl-D) or a dead terminal: stop, as for Ctrl-C
+		}
+		return r.s, nil
+	case <-sig:
+	case <-ctx.Done():
+	}
+	return "", errInterrupted
+}
+
+// maxLineInput bounds a visible answer; labels are at most 128 characters anyway.
+const maxLineInput = 4096
 
 // askPassphrase is the keyprov.Asker for the vault passphrase: AUTHCLI_PASSPHRASE_FILE if set,
 // else the hidden prompt (twice when confirm is set), else keyprov.ErrLocked.

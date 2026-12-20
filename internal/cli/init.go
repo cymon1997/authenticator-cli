@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/cymon1997/authenticator-cli/internal/keyprov"
 	"github.com/cymon1997/authenticator-cli/internal/vault"
@@ -35,10 +36,32 @@ func (a *app) parseFlags(fs *flag.FlagSet, args []string, help string) (code int
 			fmt.Fprint(a.stdout, help)
 			return ExitOK, true
 		}
-		a.errorf("%s. Run \"authcli %s --help\".", err, fs.Name())
+		a.errorf("%s. Run \"authcli %s --help\".", flagErrorText(err), fs.Name())
 		return ExitError, true
 	}
 	return 0, false
+}
+
+// flagErrorText rewrites a flag package error so it never echoes what was typed, which could be
+// a secret pasted in the wrong place (C3, C5). An unknown flag is named only when it can't be a
+// secret: at most 15 characters (a secret is at least 16 base32 characters) of a-z and "-".
+func flagErrorText(err error) string {
+	msg := err.Error()
+	if name, ok := strings.CutPrefix(msg, "flag provided but not defined: "); ok {
+		name = strings.TrimLeft(name, "-")
+		if len(name) > 0 && len(name) <= 15 && strings.Trim(name, "abcdefghijklmnopqrstuvwxyz-") == "" {
+			return "unknown flag --" + name
+		}
+		return "unknown flag"
+	}
+	if _, rest, ok := strings.Cut(msg, " for flag -"); ok && strings.HasPrefix(msg, "invalid value ") {
+		name, _, _ := strings.Cut(rest, ":")
+		return "invalid value for --" + name
+	}
+	if name, ok := strings.CutPrefix(msg, "flag needs an argument: -"); ok {
+		return "--" + strings.TrimLeft(name, "-") + " needs a value"
+	}
+	return "invalid flags"
 }
 
 // providerFor returns the key provider a vault's config.json names.
