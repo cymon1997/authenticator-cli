@@ -57,7 +57,7 @@ _authcli() {
     rename) flags="--issuer --account" ;;
     tag) flags="--add --rm" ;;
     rm) flags="--yes -y" ;;
-    import) flags="--dry-run" ;;
+    import) flags="--dry-run --force" ;;
     export) flags="-o --force" ;;
     import-backup) flags="--merge --replace" ;;
     completion) COMPREPLY=($(compgen -W "bash zsh fish" -- "$cur")); return ;;

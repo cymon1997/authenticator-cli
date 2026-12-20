@@ -17,7 +17,7 @@ _authcli() {
     'rename:change an account'"'"'s issuer or account name'
     'tag:add or remove an account'"'"'s tags'
     'rm:remove an account'
-    'import:import accounts from a QR image or otpauth:// URIs'
+    'import:import accounts from QR images, otpauth:// URIs or a Google Authenticator export'
     'export:write an encrypted backup'
     'import-backup:restore or merge accounts from an encrypted backup'
     'doctor:check the vault, its key and the machine'
@@ -72,7 +72,7 @@ _authcli() {
         rm)
           _arguments $global '(-y --yes)'{-y,--yes}'[do not ask]' ':query: ' ;;
         import)
-          _arguments $global '--dry-run[report without saving]' ':file:_files' ;;
+          _arguments $global '--dry-run[report without saving]' '--force[replace existing accounts]' '*:file:_files' ;;
         export)
           _arguments $global '-o[backup file to write]:file:_files' '--force[replace an existing file]' ;;
         import-backup)

@@ -20,7 +20,7 @@ complete -c authcli -n "not __fish_seen_subcommand_from $commands" -a watch -d '
 complete -c authcli -n "not __fish_seen_subcommand_from $commands" -a rename -d "Change an account's issuer or account name"
 complete -c authcli -n "not __fish_seen_subcommand_from $commands" -a tag -d "Add or remove an account's tags"
 complete -c authcli -n "not __fish_seen_subcommand_from $commands" -a rm -d 'Remove an account'
-complete -c authcli -n "not __fish_seen_subcommand_from $commands" -a import -d 'Import from a QR image or otpauth:// URIs'
+complete -c authcli -n "not __fish_seen_subcommand_from $commands" -a import -d 'Import from QR images, otpauth:// URIs or a Google Authenticator export'
 complete -c authcli -n "not __fish_seen_subcommand_from $commands" -a export -d 'Write an encrypted backup'
 complete -c authcli -n "not __fish_seen_subcommand_from $commands" -a import-backup -d 'Restore or merge from an encrypted backup'
 complete -c authcli -n "not __fish_seen_subcommand_from $commands" -a doctor -d 'Check the vault, its key and the machine'
@@ -56,6 +56,7 @@ complete -c authcli -n '__fish_seen_subcommand_from rm' -s y -l yes -d 'Do not a
 
 complete -c authcli -n '__fish_seen_subcommand_from import' -F
 complete -c authcli -n '__fish_seen_subcommand_from import' -l dry-run -d 'Report without saving'
+complete -c authcli -n '__fish_seen_subcommand_from import' -l force -d 'Replace existing accounts'
 
 complete -c authcli -n '__fish_seen_subcommand_from export' -s o -r -F -d 'Backup file to write'
 complete -c authcli -n '__fish_seen_subcommand_from export' -l force -d 'Replace an existing file'
