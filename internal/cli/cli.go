@@ -59,6 +59,8 @@ Commands:
   import-backup
             Restore or merge accounts from an encrypted backup
   doctor    Check the vault, its key, file modes, backups and disk encryption
+  completion
+            Print the completion script for bash, zsh or fish
   version   Print the version
   help      Show this help
 
@@ -162,6 +164,8 @@ func run(ctx context.Context, info BuildInfo, args []string, stdout, stderr io.W
 		return a.cmdExport(ctx, cargs)
 	case "import-backup":
 		return a.cmdImportBackup(ctx, cargs)
+	case "completion":
+		return a.cmdCompletion(cargs)
 	case "version":
 		if len(cargs) > 0 {
 			a.errorf("version takes no arguments.")
