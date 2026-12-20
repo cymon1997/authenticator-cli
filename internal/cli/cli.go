@@ -46,6 +46,10 @@ Usage:
 
 Commands:
   init      Create the vault and choose where its key is kept
+  ls        List accounts: issuer, account, type and tags (never a secret)
+  rename    Change an account's issuer or account name
+  tag       Add or remove an account's tags
+  rm        Remove an account
   doctor    Check the vault, its key, file modes, backups and disk encryption
   version   Print the version
   help      Show this help
@@ -62,6 +66,8 @@ type deps struct {
 	keychain  func() keyprov.Provider
 	keyFile   func(dir string) keyprov.KeyFile
 	prompt    func(ctx context.Context, label string) ([]byte, error)
+	confirm   func(ctx context.Context, label string) (string, error)
+	width     func() int
 	diskEnc   func(dir string) (keyprov.DiskState, string)
 	stdoutTTY bool
 	stderrTTY bool
@@ -74,6 +80,8 @@ func realDeps(stdout, stderr io.Writer) deps {
 		keychain:  func() keyprov.Provider { return keyprov.NewKeychain() },
 		keyFile:   func(dir string) keyprov.KeyFile { return vault.NewKeyFileStore(dir) },
 		prompt:    promptHidden,
+		confirm:   promptLine,
+		width:     func() int { return termWidth(stdout) },
 		diskEnc:   keyprov.DiskEncryption,
 		stdoutTTY: isTerminal(stdout),
 		stderrTTY: isTerminal(stderr),
@@ -114,6 +122,14 @@ func run(ctx context.Context, info BuildInfo, args []string, stdout, stderr io.W
 		return a.cmdInit(ctx, cargs)
 	case "doctor":
 		return a.cmdDoctor(ctx, cargs)
+	case "ls":
+		return a.cmdLS(ctx, cargs)
+	case "rename":
+		return a.cmdRename(ctx, cargs)
+	case "tag":
+		return a.cmdTag(ctx, cargs)
+	case "rm":
+		return a.cmdRm(ctx, cargs)
 	case "version":
 		if len(cargs) > 0 {
 			a.errorf("version takes no arguments.")

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bufio"
 	"context"
 	"crypto/subtle"
 	"errors"
@@ -109,4 +110,56 @@ func (a *app) askPassphrase(ctx context.Context, confirm bool) ([]byte, error) {
 		return nil, keyprov.ErrPassphraseMismatch
 	}
 	return first, nil
+}
+
+// promptLine asks a visible question on the controlling terminal and returns the line typed
+// (the rm confirmation). No terminal is errNoTerminal; Ctrl-C is errInterrupted.
+func promptLine(ctx context.Context, label string) (string, error) {
+	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	if err != nil {
+		return "", errNoTerminal
+	}
+	defer tty.Close()
+	if !term.IsTerminal(int(tty.Fd())) {
+		return "", errNoTerminal
+	}
+	fmt.Fprint(tty, label)
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt)
+	defer signal.Stop(sig)
+
+	type result struct {
+		s   string
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		s, err := bufio.NewReader(tty).ReadString('\n')
+		if errors.Is(err, io.EOF) {
+			err = nil // Ctrl-D: an empty answer, the safe default
+		}
+		done <- result{s, err}
+	}()
+	select {
+	case r := <-done:
+		if r.err != nil {
+			return "", fmt.Errorf("read answer: %w", r.err)
+		}
+		return r.s, nil
+	case <-sig:
+	case <-ctx.Done():
+	}
+	fmt.Fprintln(tty)
+	return "", errInterrupted
+}
+
+// termWidth is w's terminal width, or 80 when w isn't a terminal (DESIGN.md §4).
+func termWidth(w io.Writer) int {
+	if f, ok := w.(*os.File); ok {
+		if cols, _, err := term.GetSize(int(f.Fd())); err == nil && cols > 0 {
+			return cols
+		}
+	}
+	return 80
 }

@@ -60,6 +60,8 @@ type harness struct {
 	noTTY   bool
 	keyFile *memKeyFile
 	disk    keyprov.DiskState
+	width   int      // terminal width ls sees; 80 when 0
+	secrets []string // values no run may print (seeds in base32 and raw)
 }
 
 func newHarness(t *testing.T) *harness {
@@ -98,6 +100,27 @@ func (h *harness) deps() deps {
 			return []byte(a), nil
 		},
 		diskEnc: func(string) (keyprov.DiskState, string) { return h.disk, "test" },
+		confirm: func(_ context.Context, label string) (string, error) {
+			h.prompts = append(h.prompts, label)
+			if h.noTTY {
+				return "", errNoTerminal
+			}
+			if len(h.answers) == 0 {
+				h.t.Fatalf("unexpected question %q", label)
+			}
+			a := h.answers[0]
+			h.answers = h.answers[1:]
+			if a == "^C" {
+				return "", errInterrupted
+			}
+			return a + "\n", nil
+		},
+		width: func() int {
+			if h.width == 0 {
+				return 80
+			}
+			return h.width
+		},
 	}
 }
 
@@ -108,7 +131,7 @@ func (h *harness) run(args ...string) (int, string, string) {
 	h.prompts = nil
 	var stdout, stderr bytes.Buffer
 	code := run(context.Background(), testInfo, append([]string{"--dir", h.dir}, args...), &stdout, &stderr, h.deps())
-	for _, secret := range []string{testPass, wrongPass} {
+	for _, secret := range append([]string{testPass, wrongPass}, h.secrets...) {
 		if strings.Contains(stdout.String()+stderr.String(), secret) {
 			h.t.Fatalf("a passphrase was printed by %v", args)
 		}
