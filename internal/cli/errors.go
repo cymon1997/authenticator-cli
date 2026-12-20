@@ -23,8 +23,11 @@ func describe(err error, dir, backend string) (code int, msg string) {
 	var field *otp.FieldError
 	var dup *duplicateError
 	file := "vault"
-	if errors.Is(err, vault.ErrInKeyFile) {
+	switch {
+	case errors.Is(err, vault.ErrInKeyFile):
 		file = "key file"
+	case errors.Is(err, vault.ErrInBackup):
+		file = "backup"
 	}
 	var me *matchError
 	switch {
@@ -53,10 +56,20 @@ func describe(err error, dir, backend string) (code int, msg string) {
 		return ExitError, "there is no terminal to confirm on. Use --yes to remove without asking."
 	case errors.Is(err, errNotConfirmed):
 		return ExitError, fmt.Sprintf("kept %s. Nothing was removed.", safeText(accountID(err)))
+	case errors.Is(err, errReplaceNeedsTerminal):
+		return ExitError, "there is no terminal to confirm on. Nothing was imported."
+	case errors.Is(err, errReplaceDeclined):
+		return ExitError, "kept the vault's accounts. Nothing was imported."
+	case errors.Is(err, errNoBackupTerminal):
+		return ExitLocked, "there's no terminal to ask for the backup passphrase."
+	case errors.Is(err, vault.ErrBackupExists):
+		return ExitError, "the backup file already exists. Use --force to replace it."
 	case errors.Is(err, vault.ErrNotInitialised):
 		return ExitError, fmt.Sprintf("no vault in %s. Run \"authcli init\" first.", dir)
 	case errors.Is(err, vault.ErrExists):
 		return ExitError, fmt.Sprintf("a vault already exists in %s. Use --dir to create another one elsewhere.", dir)
+	case errors.Is(err, vault.ErrUnsafeFile) && file == "backup":
+		return ExitError, "the backup is a symlink, isn't yours, or others can write to it. Fix it, then try again."
 	case errors.Is(err, vault.ErrUnsafeFile):
 		return ExitError, fmt.Sprintf("a file in %s is a symlink, isn't yours, or others can write to it. Fix it, then try again.", dir)
 	case errors.Is(err, vault.ErrBusy):
@@ -71,6 +84,8 @@ func describe(err error, dir, backend string) (code int, msg string) {
 		return ExitError, "the passphrases don't match. Run the command again."
 	case errors.Is(err, keyprov.ErrUnsafePassphraseFile):
 		return ExitError, "AUTHCLI_PASSPHRASE_FILE must be a regular file of yours with mode 0600 or 0400."
+	case errors.Is(err, vault.ErrTampered) && file == "backup":
+		return ExitLocked, "the backup is damaged or was modified. Nothing was imported. Use another copy of it."
 	case errors.Is(err, vault.ErrTampered):
 		return ExitLocked, fmt.Sprintf("the %s is damaged or was modified. Restore it from your backup.", file)
 	case errors.Is(err, vault.ErrUnsupportedVersion):
@@ -78,6 +93,9 @@ func describe(err error, dir, backend string) (code int, msg string) {
 	case errors.Is(err, vault.ErrUnsafeParams):
 		return ExitLocked, fmt.Sprintf("this %s asks for unsafe key-derivation settings and was refused.", file)
 	case errors.Is(err, vault.ErrWrongKey), errors.Is(err, keyprov.ErrBadItem):
+		if backend == keyprov.BackendPassphrase || file == "backup" {
+			return ExitLocked, "wrong passphrase."
+		}
 		if backend == keyprov.BackendPassphrase {
 			return ExitLocked, "wrong passphrase."
 		}
