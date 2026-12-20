@@ -68,6 +68,19 @@ authcli doctor    # checks the vault, its key, file modes and disk encryption
 Then run `authcli export -o backup.authcli` once you have added accounts, and keep your phone
 authenticator too.
 
+The keychain holds one vault key per user. A second vault (another `--dir` or `AUTHCLI_DIR`) uses a
+passphrase: `authcli init` picks it for you on Linux, and `authcli init --backend keychain` there
+refuses rather than replace the first vault's key.
+
+If that refusal names a vault you have deleted (its files are gone but its key is still in the
+keychain), remove the key by hand, then run `init` again. Do this only when no vault uses it: it
+can't be undone.
+
+```bash
+security delete-generic-password -s authcli -a vault-key     # macOS
+secret-tool clear service authcli username vault-key         # Linux (libsecret-tools)
+```
+
 ### Shell completion
 
 ```bash

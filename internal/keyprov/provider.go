@@ -14,11 +14,14 @@ const KeySize = 32
 type Provider interface {
 	// Name is "keychain", "passphrase" or "memory" (tests).
 	Name() string
-	// Create stores a new data key (init).
+	// Create stores a new data key (init). It never replaces a key stored by another vault: a
+	// backend whose storage is shared between data directories (the keychain) returns
+	// ErrKeyExists instead.
 	Create(ctx context.Context, key []byte) error
 	// Load returns the data key. The caller zeroes it after use.
 	Load(ctx context.Context) ([]byte, error)
-	// Delete removes the stored key; only used to roll back a failed init.
+	// Delete removes the stored key; only used to roll back a failed init, after that init's own
+	// Create succeeded.
 	Delete(ctx context.Context) error
 }
 
@@ -27,4 +30,7 @@ var (
 	ErrNoKey = errors.New("vault key not in the keychain")
 	// ErrLocked means the keychain is locked or there is no way to ask for the passphrase (exit 3).
 	ErrLocked = errors.New("keychain locked or no passphrase source")
+	// ErrKeyExists means init found the keychain item already there: another data directory's
+	// vault (or a deleted one's) owns it. init refuses rather than replace it (exit 1, LUNA-47).
+	ErrKeyExists = errors.New("a vault key is already in the keychain")
 )

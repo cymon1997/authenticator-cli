@@ -503,6 +503,57 @@ func TestDoctor(t *testing.T) {
 	})
 }
 
+// LUNA-47 (BUG-K4): a keychain init in a second data directory must not touch the first vault's
+// key. Forced, it is refused with exit 1; auto on Linux falls back to a passphrase. Either way the
+// first vault still opens.
+func TestInitKeychainSecondDir(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		answers []string
+	}{
+		{"forced", []string{"init", "--backend", "keychain"}, nil},
+		{"auto", []string{"init"}, []string{testPass, testPass}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			first := h.dir
+			if code, _, stderr := h.run("init", "--backend", "keychain"); code != ExitOK {
+				t.Fatal(stderr)
+			}
+			item, _ := keyring.Get("authcli", "vault-key")
+
+			h.dir = filepath.Join(t.TempDir(), "second")
+			h.answers = tc.answers
+			code, _, stderr := h.run(tc.args...)
+			if tc.name == "forced" {
+				if code != ExitError {
+					t.Fatalf("second forced keychain init exit %d, want 1: %s", code, stderr)
+				}
+				mustContain(t, "stderr", stderr, "a keychain vault already exists", "--backend passphrase")
+				if _, err := vault.ReadConfig(h.dir); !errors.Is(err, vault.ErrNotInitialised) {
+					t.Fatalf("the refused init left a config: %v", err)
+				}
+			} else {
+				if code != ExitOK {
+					t.Fatalf("second auto init exit %d: %s", code, stderr)
+				}
+				mustContain(t, "stderr", stderr, "a keychain vault already exists. Using a passphrase for this one instead.")
+				if b := h.backend(); b != "passphrase" {
+					t.Fatalf("second vault backend = %q, want passphrase", b)
+				}
+			}
+			if got, _ := keyring.Get("authcli", "vault-key"); got != item {
+				t.Fatal("the second init changed the first vault's keychain item")
+			}
+
+			h.dir = first
+			_, stdout, _ := h.run("doctor")
+			mustContain(t, "doctor", stdout, "ok    backend: keychain, unlocks")
+		})
+	}
+}
+
 func TestDescribeExitCodes(t *testing.T) {
 	cases := []struct {
 		err     error
@@ -512,6 +563,7 @@ func TestDescribeExitCodes(t *testing.T) {
 	}{
 		{vault.ErrNotInitialised, "", ExitError, "no vault in /d."},
 		{vault.ErrExists, "", ExitError, "already exists"},
+		{keyprov.ErrKeyExists, "keychain", ExitError, "Use --backend passphrase for a second vault."},
 		{vault.ErrUnsafeFile, "", ExitError, "symlink"},
 		{vault.ErrBusy, "", ExitError, "another authcli"},
 		{vault.ErrBadConfig, "", ExitError, "config.json"},
