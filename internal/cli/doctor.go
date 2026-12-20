@@ -107,6 +107,13 @@ func (a *app) cmdDoctor(ctx context.Context, args []string) int {
 		r.line(statusWarn, "disk encryption: unknown (%s). Check that the disk is encrypted.", detail)
 	}
 
+	if tool, err := a.d.clip.Tool(); err == nil {
+		r.line(statusOK, "clipboard: %s", tool)
+	} else {
+		// --copy is opt-in, so a machine without a clipboard (a headless box) isn't a problem.
+		r.line(statusOK, "clipboard: none found. --copy needs %s.", clipHint(a.d.goos))
+	}
+
 	if r.worst != statusOK {
 		return ExitError
 	}
