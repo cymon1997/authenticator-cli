@@ -27,6 +27,20 @@ authcli export -o backup.authcli    # passphrase-encrypted backup for a new mach
 - Keeping TOTP secrets on the same computer as your passwords puts both factors on one device.
   Keep your phone authenticator as a backup.
 
+## Build from source
+
+Needs Go 1.26 (an older `go` downloads the pinned toolchain on its own).
+
+```bash
+make build      # bin/authcli
+make check      # gofmt, vet, go mod tidy, race tests, govulncheck, staticcheck
+make install    # ~/.local/bin/authcli
+make dist       # static binaries for darwin and linux, arm64 and amd64, in dist/
+```
+
+Try a development build against a throwaway directory, never your real vault:
+`AUTHCLI_DIR=$(mktemp -d) ./bin/authcli version`.
+
 ## License
 
 [Apache License 2.0](LICENSE).

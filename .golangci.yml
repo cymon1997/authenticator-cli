@@ -1,0 +1,27 @@
+# golangci-lint v2 configuration, for contributors who run it locally.
+# `make lint` is the gate (gofmt + staticcheck), so the repo doesn't depend on a golangci-lint install.
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+    - gosec
+    - misspell
+  exclusions:
+    rules:
+      # Writes to stdout/stderr in internal/cli: a failed write has nowhere to be reported.
+      - path: internal/cli/
+        linters: [errcheck]
+        text: "fmt.Fprint"
+
+formatters:
+  enable:
+    - gofmt
