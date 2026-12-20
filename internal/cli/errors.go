@@ -66,6 +66,8 @@ func describe(err error, dir, backend string) (code int, msg string) {
 		return ExitError, "the backup file already exists. Use --force to replace it."
 	case errors.Is(err, vault.ErrNotInitialised):
 		return ExitError, fmt.Sprintf("no vault in %s. Run \"authcli init\" first.", dir)
+	case errors.Is(err, keyprov.ErrKeyExists):
+		return ExitError, "a keychain vault already exists: the keychain holds one vault key. Use --backend passphrase for a second vault."
 	case errors.Is(err, vault.ErrExists):
 		return ExitError, fmt.Sprintf("a vault already exists in %s. Use --dir to create another one elsewhere.", dir)
 	case errors.Is(err, vault.ErrUnsafeFile) && file == "backup":

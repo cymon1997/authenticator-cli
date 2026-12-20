@@ -109,6 +109,11 @@ func (a *app) cmdInit(ctx context.Context, args []string) int {
 		case a.d.goos == "linux":
 			// The bus is there, but only a write shows whether a Secret Service answers on it.
 			p = keyprov.WithFallback(keychain, passphrase, func(err error) {
+				if errors.Is(err, keyprov.ErrKeyExists) {
+					a.warnf("a keychain vault already exists. Using a passphrase for this one instead.")
+					a.debugf("%v", err)
+					return
+				}
 				a.warnf("the keychain (Secret Service) didn't accept the key. Using a passphrase instead.")
 				a.debugf("%v", err)
 			})

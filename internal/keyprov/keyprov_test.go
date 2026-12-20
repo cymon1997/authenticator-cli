@@ -56,13 +56,26 @@ func TestKeychainRoundTrip(t *testing.T) {
 	if err != nil || len(raw) != 44 {
 		t.Fatalf("keychain item = %d chars, %v; want 44 base64 chars", len(raw), err)
 	}
-	// Create replaces an earlier item.
-	key2 := randomKey(t)
-	if err := kc.Create(ctx, key2); err != nil {
+	// Create never replaces an existing item: it belongs to another vault (LUNA-47).
+	if err := kc.Create(ctx, randomKey(t)); !errors.Is(err, ErrKeyExists) {
+		t.Fatalf("second Create = %v, want ErrKeyExists", err)
+	}
+	if got, _ := kc.Load(ctx); !bytes.Equal(got, key) {
+		t.Fatal("a refused Create replaced the earlier key")
+	}
+}
+
+// An item Create didn't write, even one that isn't a valid key, is never replaced.
+func TestKeychainCreateKeepsForeignItem(t *testing.T) {
+	mockKeyring(t, nil)
+	if err := keyring.Set("authcli", "vault-key", "not base64!"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := kc.Load(ctx); !bytes.Equal(got, key2) {
-		t.Fatal("Create didn't replace the earlier key")
+	if err := NewKeychain().Create(ctx, randomKey(t)); !errors.Is(err, ErrKeyExists) {
+		t.Fatalf("Create over a foreign item = %v, want ErrKeyExists", err)
+	}
+	if v, _ := keyring.Get("authcli", "vault-key"); v != "not base64!" {
+		t.Fatal("Create replaced a foreign item")
 	}
 }
 

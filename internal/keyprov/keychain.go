@@ -39,13 +39,33 @@ func NewKeychain() Keychain { return Keychain{} }
 // Name implements Provider.
 func (Keychain) Name() string { return "keychain" }
 
-// Create implements Provider. It replaces an item left by an earlier vault.
+// Create implements Provider. The item is one per OS user, shared by every data directory, so
+// Create never replaces it: if the item is already there (another vault's key, or one left by a
+// vault whose files were deleted) it returns ErrKeyExists and leaves it untouched. Replacing it
+// would lock that other vault out for good (LUNA-47). Because a refused Create stores nothing,
+// init's rollback, which only runs after a successful Create, can only ever delete an item this
+// Create wrote.
+//
+// The check and the write are two calls: two inits racing in different data directories could
+// both see no item, and the second write would still replace the first. Each init holds only its
+// own directory's lock and go-keyring has no create-if-absent, so this narrows the window to two
+// inits started at the same moment by the same user; it doesn't close it.
 func (Keychain) Create(ctx context.Context, key []byte) error {
 	if len(key) != KeySize {
 		return fmt.Errorf("keychain: key must be %d bytes", KeySize)
 	}
+	err := withTimeout(ctx, func() error {
+		_, err := keyring.Get(keychainService, keychainAccount)
+		return err
+	})
+	switch {
+	case err == nil:
+		return fmt.Errorf("keychain: %w", ErrKeyExists)
+	case !errors.Is(err, keyring.ErrNotFound):
+		return fmt.Errorf("keychain: check for an existing key: %w", classify(err))
+	}
 	value := base64.StdEncoding.EncodeToString(key)
-	err := withTimeout(ctx, func() error { return keyring.Set(keychainService, keychainAccount, value) })
+	err = withTimeout(ctx, func() error { return keyring.Set(keychainService, keychainAccount, value) })
 	if err != nil {
 		return fmt.Errorf("keychain: store the key: %w", classify(err))
 	}
@@ -72,7 +92,8 @@ func (Keychain) Load(ctx context.Context) ([]byte, error) {
 	return key, nil
 }
 
-// Delete implements Provider. A missing item isn't an error.
+// Delete implements Provider. A missing item isn't an error. Only init's rollback calls it, and
+// only after its own Create succeeded, which means the item is the one that Create wrote.
 func (Keychain) Delete(ctx context.Context) error {
 	err := withTimeout(ctx, func() error { return keyring.Delete(keychainService, keychainAccount) })
 	if err != nil && !errors.Is(err, keyring.ErrNotFound) {

@@ -68,6 +68,10 @@ authcli doctor    # checks the vault, its key, file modes and disk encryption
 Then run `authcli export -o backup.authcli` once you have added accounts, and keep your phone
 authenticator too.
 
+The keychain holds one vault key per user. A second vault (another `--dir` or `AUTHCLI_DIR`) uses a
+passphrase: `authcli init` picks it for you on Linux, and `authcli init --backend keychain` there
+refuses rather than replace the first vault's key.
+
 ### Shell completion
 
 ```bash

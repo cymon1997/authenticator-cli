@@ -165,6 +165,9 @@ func TestKeychainInitOpenMissingItem(t *testing.T) {
 	v.Close()
 
 	// Another key in the keychain: the key check tells it apart from tampering.
+	if err := kc.Delete(ctx); err != nil {
+		t.Fatal(err)
+	}
 	other := keyprovtest.NewMemory()
 	k, _ := other.Load(ctx)
 	if err := kc.Create(ctx, k); err != nil {
@@ -179,6 +182,72 @@ func TestKeychainInitOpenMissingItem(t *testing.T) {
 	}
 	if _, err := Open(ctx, dir, kc); !errors.Is(err, keyprov.ErrNoKey) {
 		t.Fatalf("Open with the item missing = %v, want ErrNoKey", err)
+	}
+}
+
+// LUNA-47: the keychain item is one per OS user. A keychain init in a second data directory is
+// refused before anything is written, never deletes the item it found, and the first vault still
+// opens. go-keyring's mock is the fake holding the one global item.
+func TestKeychainSecondDirKeepsFirstVault(t *testing.T) {
+	keyring.MockInit()
+	t.Cleanup(keyring.MockRestore)
+	first := filepath.Join(t.TempDir(), "a")
+	second := filepath.Join(t.TempDir(), "b")
+	v, err := Init(ctx, first, keyprov.NewKeychain())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Add(totpAccount(t, "Example", "someone@example.com"), false); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Save(); err != nil {
+		t.Fatal(err)
+	}
+	v.Close()
+	item, _ := keyring.Get("authcli", "vault-key")
+
+	cp := &countingProvider{Provider: keyprov.NewKeychain()}
+	if _, err := Init(ctx, second, cp); !errors.Is(err, keyprov.ErrKeyExists) {
+		t.Fatalf("second keychain Init = %v, want ErrKeyExists", err)
+	}
+	if cp.deletes != 0 {
+		t.Fatalf("the failed init called Delete %d times on an item it didn't create", cp.deletes)
+	}
+	if got, _ := keyring.Get("authcli", "vault-key"); got != item {
+		t.Fatal("the second init changed the keychain item")
+	}
+	for _, f := range []string{VaultFile, ConfigFile} {
+		if _, err := os.Lstat(filepath.Join(second, f)); !os.IsNotExist(err) {
+			t.Errorf("%s written by the refused init", f)
+		}
+	}
+
+	v, err = Open(ctx, first, keyprov.NewKeychain())
+	if err != nil {
+		t.Fatalf("the first vault no longer opens: %v", err)
+	}
+	if v.Count() != 1 {
+		t.Fatalf("count = %d", v.Count())
+	}
+	v.Close()
+}
+
+// A keychain init that fails after storing its own key deletes that key, and only that one.
+func TestKeychainRollbackDeletesOwnItem(t *testing.T) {
+	keyring.MockInit()
+	t.Cleanup(keyring.MockRestore)
+	dir := filepath.Join(t.TempDir(), "authcli")
+	if err := os.MkdirAll(filepath.Join(dir, ConfigFile), 0o700); err != nil { // config can't be written
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Init(ctx, dir, keyprov.NewKeychain()); err == nil {
+		t.Fatal("Init succeeded with an unwritable config")
+	}
+	if _, err := keyring.Get("authcli", "vault-key"); !errors.Is(err, keyring.ErrNotFound) {
+		t.Fatalf("the failed init left its keychain item: %v", err)
 	}
 }
 
