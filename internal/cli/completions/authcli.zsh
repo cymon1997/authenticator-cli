@@ -3,10 +3,31 @@
 #   source <(authcli completion zsh)
 # or save it once as _authcli in a directory on $fpath, before compinit runs:
 #   authcli completion zsh > "${fpath[1]}/_authcli"
-# Completes commands, flags and flag values. It never opens the vault, so account names are not
-# completed (that would need the key).
+# Completes commands, flags and values. Account names, issuers and tags come from the vault through
+# "authcli __complete", which never prompts and never prints a secret: with a passphrase vault or a
+# locked keychain they are just not offered.
+
+# _authcli_values KIND: accounts, issuers, names or tags from the vault. Matches any part of the
+# value in any case, as a query does. compadd quotes what it inserts. _arguments puts its own
+# compadd options before KIND, so KIND is the last argument.
+_authcli_values() {
+  local -a dir vals
+  local i kind=$argv[-1]
+  for ((i = 1; i <= $#_authcli_line; i++)); do
+    case $_authcli_line[i] in
+      --dir) dir=(--dir "${${(Q)_authcli_line[i+1]}/#\~\//$HOME/}") ;;
+      --dir=*) dir=(--dir "${${(Q)_authcli_line[i]#--dir=}/#\~\//$HOME/}") ;;
+    esac
+  done
+  vals=("${(@f)$(command authcli $dir __complete $kind 2>/dev/null)}")
+  vals=("${(@)vals:#}")
+  (( $#vals )) || return 1
+  compadd "${(@)argv[1,-2]}" -M 'm:{[:lower:][:upper:]}={[:upper:][:lower:]} l:|=* r:|=*' -a vals
+}
 
 _authcli() {
+  local -a _authcli_line
+  _authcli_line=("${(@)words[1,CURRENT-1]}")
   local -a commands global
   commands=(
     'init:create the vault and choose where its key is kept'
@@ -49,28 +70,28 @@ _authcli() {
           _arguments $global '--backend[where the vault key is kept]:backend:(auto keychain passphrase)' ;;
         add)
           _arguments $global \
-            '--issuer[issuer]:issuer: ' \
-            '--account[account]:account: ' \
+            '--issuer[issuer]:issuer:_authcli_values issuers' \
+            '--account[account]:account:_authcli_values names' \
             '--type[OTP type]:type:(totp hotp)' \
             '--algorithm[HMAC algorithm]:algorithm:(SHA1 SHA256 SHA512)' \
             '--digits[code length]:digits:(6 7 8)' \
             '--period[TOTP period in seconds]:period: ' \
             '--counter[HOTP counter]:counter: ' \
-            '*--tag[tag]:tag: ' \
+            '*--tag[tag]:tag:_authcli_values tags' \
             '--uri-file[file with one otpauth:// URI, or - for stdin]:file:_files' \
             '--force[replace an existing account]' ;;
         ls)
-          _arguments $global '*--tag[only accounts with this tag]:tag: ' '--json[print JSON]' '::query: ' ;;
+          _arguments $global '*--tag[only accounts with this tag]:tag:_authcli_values tags' '--json[print JSON]' '::query:_authcli_values accounts' ;;
         code)
-          _arguments $global '--copy[copy the code, cleared after 20 s]' ':query: ' ;;
+          _arguments $global '--copy[copy the code, cleared after 20 s]' ':query:_authcli_values accounts' ;;
         watch)
-          _arguments $global '::query: ' ;;
+          _arguments $global '::query:_authcli_values accounts' ;;
         rename)
-          _arguments $global '--issuer[new issuer]:issuer: ' '--account[new account]:account: ' ':query: ' ;;
+          _arguments $global '--issuer[new issuer]:issuer:_authcli_values issuers' '--account[new account]:account:_authcli_values names' ':query:_authcli_values accounts' ;;
         tag)
-          _arguments $global '*--add[add a tag]:tag: ' '*--rm[remove a tag]:tag: ' ':query: ' ;;
+          _arguments $global '*--add[add a tag]:tag:_authcli_values tags' '*--rm[remove a tag]:tag:_authcli_values tags' ':query:_authcli_values accounts' ;;
         rm)
-          _arguments $global '(-y --yes)'{-y,--yes}'[do not ask]' ':query: ' ;;
+          _arguments $global '(-y --yes)'{-y,--yes}'[do not ask]' ':query:_authcli_values accounts' ;;
         import)
           _arguments $global '--dry-run[report without saving]' '--force[replace existing accounts]' '*:file:_files' ;;
         export)

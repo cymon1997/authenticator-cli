@@ -44,6 +44,9 @@ func TestCompletionScriptsListEveryCommand(t *testing.T) {
 				t.Errorf("%s completion doesn't offer %q", shell, c)
 			}
 		}
+		if !strings.Contains(script, completeCommand) {
+			t.Errorf("%s completion doesn't call %s", shell, completeCommand)
+		}
 		if strings.Contains(script, "__clip-clear") {
 			t.Errorf("%s completion offers the hidden __clip-clear command", shell)
 		}
