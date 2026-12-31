@@ -161,6 +161,8 @@ func run(ctx context.Context, info BuildInfo, args []string, stdout, stderr io.W
 		return a.cmdWatch(ctx, cargs)
 	case clip.ClearCommand:
 		return a.cmdClipClear(ctx, cargs)
+	case completeCommand:
+		return a.cmdComplete(ctx, cargs)
 	case "import":
 		return a.cmdImport(ctx, cargs)
 	case "export":

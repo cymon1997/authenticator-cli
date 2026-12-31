@@ -2,10 +2,27 @@
 #   authcli completion fish | source
 # or save it once:
 #   authcli completion fish > ~/.config/fish/completions/authcli.fish
-# Completes commands, flags and flag values. It never opens the vault, so account names are not
-# completed (that would need the key).
+# Completes commands, flags and values. Account names, issuers and tags come from the vault through
+# "authcli __complete", which never prompts and never prints a secret: with a passphrase vault or a
+# locked keychain they are just not offered.
 
 set -l commands init add ls code watch rename tag rm import export import-backup doctor completion version help
+
+# Accounts, issuers, names or tags from the vault. fish escapes them and matches any part.
+function __authcli_values
+  set -l dir
+  set -l line (commandline -opc)
+  for i in (seq (count $line))
+    switch $line[$i]
+      case --dir
+        set -l next (math $i + 1)
+        set -q line[$next]; and set dir --dir (string replace -r '^~/' "$HOME/" -- $line[$next])
+      case '--dir=*'
+        set dir --dir (string replace -r '^~/' "$HOME/" -- (string replace -- --dir= '' $line[$i]))
+    end
+  end
+  command authcli $dir __complete $argv[1] 2>/dev/null
+end
 
 complete -c authcli -f
 complete -c authcli -l dir -r -a '(__fish_complete_directories)' -d 'Data directory'
@@ -28,29 +45,31 @@ complete -c authcli -n "not __fish_seen_subcommand_from $commands" -a completion
 complete -c authcli -n "not __fish_seen_subcommand_from $commands" -a version -d 'Print the version'
 complete -c authcli -n "not __fish_seen_subcommand_from $commands" -a help -d 'Show help'
 
+complete -c authcli -n '__fish_seen_subcommand_from ls code watch rename tag rm' -a '(__authcli_values accounts)'
+
 complete -c authcli -n '__fish_seen_subcommand_from init' -l backend -x -a 'auto keychain passphrase' -d 'Where the vault key is kept'
 
-complete -c authcli -n '__fish_seen_subcommand_from add' -l issuer -x -d 'Issuer'
-complete -c authcli -n '__fish_seen_subcommand_from add' -l account -x -d 'Account'
+complete -c authcli -n '__fish_seen_subcommand_from add' -l issuer -x -a '(__authcli_values issuers)' -d 'Issuer'
+complete -c authcli -n '__fish_seen_subcommand_from add' -l account -x -a '(__authcli_values names)' -d 'Account'
 complete -c authcli -n '__fish_seen_subcommand_from add' -l type -x -a 'totp hotp' -d 'OTP type'
 complete -c authcli -n '__fish_seen_subcommand_from add' -l algorithm -x -a 'SHA1 SHA256 SHA512' -d 'HMAC algorithm'
 complete -c authcli -n '__fish_seen_subcommand_from add' -l digits -x -a '6 7 8' -d 'Code length'
 complete -c authcli -n '__fish_seen_subcommand_from add' -l period -x -d 'TOTP period in seconds'
 complete -c authcli -n '__fish_seen_subcommand_from add' -l counter -x -d 'HOTP counter'
-complete -c authcli -n '__fish_seen_subcommand_from add' -l tag -x -d 'Tag'
+complete -c authcli -n '__fish_seen_subcommand_from add' -l tag -x -a '(__authcli_values tags)' -d 'Tag'
 complete -c authcli -n '__fish_seen_subcommand_from add' -l uri-file -r -F -d 'File with one otpauth:// URI, or - for stdin'
 complete -c authcli -n '__fish_seen_subcommand_from add' -l force -d 'Replace an existing account'
 
-complete -c authcli -n '__fish_seen_subcommand_from ls' -l tag -x -d 'Only accounts with this tag'
+complete -c authcli -n '__fish_seen_subcommand_from ls' -l tag -x -a '(__authcli_values tags)' -d 'Only accounts with this tag'
 complete -c authcli -n '__fish_seen_subcommand_from ls' -l json -d 'Print JSON'
 
 complete -c authcli -n '__fish_seen_subcommand_from code' -l copy -d 'Copy the code, cleared after 20 s'
 
-complete -c authcli -n '__fish_seen_subcommand_from rename' -l issuer -x -d 'New issuer'
-complete -c authcli -n '__fish_seen_subcommand_from rename' -l account -x -d 'New account'
+complete -c authcli -n '__fish_seen_subcommand_from rename' -l issuer -x -a '(__authcli_values issuers)' -d 'New issuer'
+complete -c authcli -n '__fish_seen_subcommand_from rename' -l account -x -a '(__authcli_values names)' -d 'New account'
 
-complete -c authcli -n '__fish_seen_subcommand_from tag' -l add -x -d 'Add a tag'
-complete -c authcli -n '__fish_seen_subcommand_from tag' -l rm -x -d 'Remove a tag'
+complete -c authcli -n '__fish_seen_subcommand_from tag' -l add -x -a '(__authcli_values tags)' -d 'Add a tag'
+complete -c authcli -n '__fish_seen_subcommand_from tag' -l rm -x -a '(__authcli_values tags)' -d 'Remove a tag'
 
 complete -c authcli -n '__fish_seen_subcommand_from rm' -s y -l yes -d 'Do not ask'
 

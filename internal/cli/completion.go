@@ -5,8 +5,8 @@ import (
 	"fmt"
 )
 
-// The completion scripts (F6, ENGINEERING.md §3 and §5.2). They are static: completing account
-// names would mean opening the vault, so they complete commands, flags and flag values only.
+// The completion scripts (F6, ENGINEERING.md §3 and §5.2). The scripts are
+// static; for account names, issuers and tags they call the hidden __complete command.
 var (
 	//go:embed completions/authcli.bash
 	completionBash string

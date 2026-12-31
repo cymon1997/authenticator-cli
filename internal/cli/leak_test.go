@@ -74,6 +74,9 @@ func TestFailurePathsLeakNoSecret(t *testing.T) {
 		if code, _, _ := h.run("doctor"); code != ExitError {
 			t.Errorf("doctor: exit %d, want %d", code, ExitError)
 		}
+		if code, stdout, stderr := h.run("__complete", "accounts"); code != ExitError || stdout+stderr != "" {
+			t.Errorf("__complete: exit %d, output %q %q, want a silent %d", code, stdout, stderr, ExitError)
+		}
 	})
 
 	t.Run("modified vault", func(t *testing.T) {
@@ -95,6 +98,9 @@ func TestFailurePathsLeakNoSecret(t *testing.T) {
 		}
 		if code, _, _ := h.run("doctor"); code != ExitError {
 			t.Errorf("doctor: exit %d, want %d", code, ExitError)
+		}
+		if code, stdout, stderr := h.run("__complete", "accounts"); code != ExitError || stdout+stderr != "" {
+			t.Errorf("__complete: exit %d, output %q %q, want a silent %d", code, stdout, stderr, ExitError)
 		}
 	})
 

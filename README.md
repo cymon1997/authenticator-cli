@@ -94,8 +94,12 @@ source <(authcli completion zsh)
 authcli completion fish > ~/.config/fish/completions/authcli.fish
 ```
 
-Completion covers commands, flags and flag values. It never opens the vault, so it doesn't
-complete account names.
+Completion covers commands, flags, and the values in your vault: accounts (`authcli code git<Tab>`),
+issuers and tags. It never asks for anything and never handles a code or a secret. Account names
+show on screen when you press Tab, as `authcli ls` shows them. With a passphrase vault, names aren't
+completed, because each Tab would need the passphrase.
+
+If you saved a script to a file instead of sourcing it, save it again after upgrading.
 
 ## Security model, in short
 
